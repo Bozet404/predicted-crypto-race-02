@@ -267,7 +267,7 @@ function buildOrder(symbol, side, notionalUsd, price, clientOrderId) {
     const cross = RISK.limitCrossBps / 10000;
     const limit = side === "buy" ? price * (1 + cross) : price * (1 - cross);
     return {
-      symbol, side, type: "limit",
+      symbol, side, type: "limit", asset_class: "crypto",
       qty: String(Number((notionalUsd / price).toFixed(6))),
       limit_price: String(Number(limit.toFixed(2))),
       time_in_force: "gtc",
@@ -277,7 +277,7 @@ function buildOrder(symbol, side, notionalUsd, price, clientOrderId) {
   // No trustworthy live price: a small fixed-quantity market order is the
   // only honest way to get a fill without inventing a limit price.
   return {
-    symbol, side, type: "market",
+    symbol, side, type: "market", asset_class: "crypto",
     qty: String(FALLBACK_QTY[symbol]),
     time_in_force: "gtc",
     client_order_id: clientOrderId,
@@ -411,6 +411,8 @@ async function main() {
           log("live_order_rejected", {
             clientOrderId, symbol: decision.symbol, side: decision.side,
             status: result.status, rejects: state.liveRejects,
+            code: result.body?.code || result.body?.error?.code || null,
+            message: String(result.body?.message || result.body?.error?.message || result.body?.error || "").slice(0, 200) || null,
           });
           if (state.liveRejects >= 3) {
             log("stopping_after_repeated_rejects", {});
