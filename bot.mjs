@@ -301,7 +301,14 @@ function decide(state, tick, prices) {
       side = state.ordersPlaced % 2 === 0 ? "buy" : "sell";
     }
     const pos = state.positions[symbol];
-    const reducing = pos && Math.sign(pos.qty) !== (side === "buy" ? 1 : -1);
+    // Crypto spot is cash only: never sell short. A sell needs a long
+    // position in this symbol; without one, buy while building the fill
+    // floor, otherwise skip the candidate entirely.
+    if (side === "sell" && !(pos && pos.qty > 0)) {
+      if (!buildingFloor) continue;
+      side = "buy";
+    }
+    const reducing = pos && pos.qty !== 0 && Math.sign(pos.qty) !== (side === "buy" ? 1 : -1);
     const strength = buildingFloor ? Math.max(Math.abs(sig.score), 0.35) : Math.abs(sig.score);
     if (!buildingFloor && !reducing && Math.abs(sig.score) < RISK.strongSignal) continue;
     if (!buildingFloor && tick % 2 === 1 && !reducing) continue; // patience after the floor
@@ -313,6 +320,11 @@ function decide(state, tick, prices) {
     notional = Math.min(notional, RISK.maxOrderUsd);
     if (!reducing) {
       notional = Math.min(notional, RISK.maxSymbolUsd - perSymbol[symbol], RISK.maxGrossUsd - gross);
+    }
+    if (side === "sell") {
+      // Cap to (approx.) the long position's value so the sell can never
+      // overshoot into a short; 0.99 leaves room for price/rounding drift.
+      notional = Math.min(notional, perSymbol[symbol] * 0.99);
     }
     if (notional < 8) continue; // dust orders waste tags, not risk budget
     const candidate = { symbol, side, notionalUsd: notional, score: sig.score, reducing: Boolean(reducing) };
